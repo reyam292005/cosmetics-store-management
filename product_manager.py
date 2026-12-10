@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from data_manager import load_json, save_json
+
 DATE_FORMAT = "%Y-%m-%d"
 CATEGORIES = ("Skincare", "Makeup", "Haircare", "Fragrance", "Body Care")
 UPDATABLE_FIELDS = ("name", "brand", "category", "price", "quantity", "expiry_date")
@@ -17,6 +19,18 @@ class Product:
     price: float
     quantity: int
     expiry_date: date
+
+    def to_dict(self):
+        """Convert to a JSON-friendly dictionary (date stored as YYYY-MM-DD text)."""
+        return {
+            "product_id": self.product_id,
+            "name": self.name,
+            "brand": self.brand,
+            "category": self.category,
+            "price": self.price,
+            "quantity": self.quantity,
+            "expiry_date": self.expiry_date.strftime(DATE_FORMAT),
+        }
 
 
 # ---------- Validation helpers ----------
@@ -68,7 +82,7 @@ def validate_expiry_date(value):
     try:
         return datetime.strptime(str(value).strip(), DATE_FORMAT).date()
     except ValueError:
-        raise ValueError(f"Invalid date. Use the format YYYY-MM-DD (e.g. 2027-05-30).")
+        raise ValueError("Invalid date. Use the format YYYY-MM-DD (e.g. 2027-05-30).")
 
 
 _VALIDATORS = {
@@ -81,27 +95,63 @@ _VALIDATORS = {
 }
 
 
+def build_product(product_id, name, brand, category, price, quantity, expiry_date):
+    """Validate every field and return a Product (single place for these rules)."""
+    return Product(
+        product_id=validate_text(product_id, "Product ID"),
+        name=validate_text(name, "Name"),
+        brand=validate_text(brand, "Brand"),
+        category=validate_category(category),
+        price=validate_price(price),
+        quantity=validate_quantity(quantity),
+        expiry_date=validate_expiry_date(expiry_date),
+    )
+
+
 # ---------- Manager ----------
 
 class ProductManager:
-    def __init__(self):
+    def __init__(self, storage_path=None):
+        """Create a manager.
+
+        With no `storage_path` the data lives in memory only.
+        With a path, products are loaded from that JSON file at start-up
+        and saved after every change.
+        """
         self._products = {}  # product_id -> Product
+        self._storage_path = storage_path
+        if storage_path is not None:
+            self._load()
+
+    # ----- persistence -----
+
+    def _load(self):
+        records = load_json(self._storage_path, default=[])
+        if not isinstance(records, list):
+            raise ValueError(f"Data file '{self._storage_path}' must contain a list of products.")
+
+        for record in records:
+            try:
+                product = build_product(**record)
+                if product.product_id in self._products:
+                    raise ValueError(f"duplicate Product ID '{product.product_id}'")
+            except (TypeError, ValueError) as error:
+                raise ValueError(f"Invalid record in '{self._storage_path}': {error}") from error
+            self._products[product.product_id] = product
+
+    def _save(self):
+        if self._storage_path is not None:
+            save_json(self._storage_path, [p.to_dict() for p in self._products.values()])
+
+    # ----- operations -----
 
     def add_product(self, product_id, name, brand, category, price, quantity, expiry_date):
-        product_id = validate_text(product_id, "Product ID")
-        if product_id in self._products:
-            raise ValueError(f"Product ID '{product_id}' already exists.")
+        product = build_product(product_id, name, brand, category, price, quantity, expiry_date)
+        if product.product_id in self._products:
+            raise ValueError(f"Product ID '{product.product_id}' already exists.")
 
-        product = Product(
-            product_id=product_id,
-            name=validate_text(name, "Name"),
-            brand=validate_text(brand, "Brand"),
-            category=validate_category(category),
-            price=validate_price(price),
-            quantity=validate_quantity(quantity),
-            expiry_date=validate_expiry_date(expiry_date),
-        )
-        self._products[product_id] = product
+        self._products[product.product_id] = product
+        self._save()
         return product
 
     def get_all_products(self):
@@ -136,9 +186,11 @@ class ProductManager:
 
         for field, value in validated.items():
             setattr(product, field, value)
+        self._save()
         return product
 
     def delete_product(self, product_id):
         product = self.get_product_by_id(product_id)
         del self._products[product.product_id]
+        self._save()
         return product

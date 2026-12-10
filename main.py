@@ -1,6 +1,11 @@
 """Console interface for the Cosmetics Store Management System."""
 
+from pathlib import Path
+
 from product_manager import CATEGORIES, DATE_FORMAT, ProductManager
+
+# Stored next to main.py, so the app works no matter where it is started from.
+PRODUCTS_FILE = Path(__file__).parent / "data" / "products.json"
 
 
 def print_products(products):
@@ -109,7 +114,12 @@ def delete_ui(manager):
 
 
 def main():
-    manager = ProductManager()
+    try:
+        manager = ProductManager(storage_path=PRODUCTS_FILE)
+    except ValueError as error:
+        print(f"Cannot load product data: {error}")
+        print("Fix or remove the data file, then start the program again.")
+        return
     actions = {
         "1": add_product_ui,
         "2": view_all_ui,
@@ -133,7 +143,10 @@ def main():
             break
         action = actions.get(choice)
         if action:
-            action(manager)
+            try:
+                action(manager)
+            except OSError as error:
+                print(f"File error: could not read or write product data ({error}).")
         else:
             print("Invalid choice, try again.")
 
