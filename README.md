@@ -5,7 +5,7 @@ Built as a practical project for the Software Maintenance and Evolution course.
 
 ## Current features
 
-- Product management: add, view, search, update and delete products
+- Product management with validation: add, view, search, update and delete products
 - Validation of names, prices, quantities, categories and expiry dates
 - Local data storage in a JSON file (`data/products.json`)
 
