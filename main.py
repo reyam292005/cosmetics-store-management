@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from inventory_manager import InventoryManager
 from product_manager import CATEGORIES, DATE_FORMAT, ProductManager
 
 # Stored next to main.py, so the app works no matter where it is started from.
@@ -113,6 +114,33 @@ def delete_ui(manager):
         print(f"Error: {error}")
 
 
+def view_stock_ui(inventory):
+    print("\n--- Current Stock ---")
+    print_products(inventory.get_stock_report())
+
+
+def change_stock_ui(title, operation):
+    """Shared screen for increasing and decreasing stock."""
+    print(f"\n--- {title} ---")
+    product_id = input("Product ID: ")
+    amount = input("Amount: ")
+    try:
+        product = operation(product_id, amount)
+        print(f"Stock of '{product.name}' is now {product.quantity}.")
+    except ValueError as error:
+        print(f"Error: {error}")
+
+
+def low_stock_ui(inventory):
+    print("\n--- Low-Stock Products ---")
+    print_products(inventory.get_low_stock_products())
+
+
+def out_of_stock_ui(inventory):
+    print("\n--- Out-of-Stock Products ---")
+    print_products(inventory.get_out_of_stock_products())
+
+
 def main():
     try:
         manager = ProductManager(storage_path=PRODUCTS_FILE)
@@ -120,22 +148,33 @@ def main():
         print(f"Cannot load product data: {error}")
         print("Fix or remove the data file, then start the program again.")
         return
+    inventory = InventoryManager(manager)
     actions = {
-        "1": add_product_ui,
-        "2": view_all_ui,
-        "3": search_ui,
-        "4": details_ui,
-        "5": update_ui,
-        "6": delete_ui,
+        "1": lambda: add_product_ui(manager),
+        "2": lambda: view_all_ui(manager),
+        "3": lambda: search_ui(manager),
+        "4": lambda: details_ui(manager),
+        "5": lambda: update_ui(manager),
+        "6": lambda: delete_ui(manager),
+        "7": lambda: view_stock_ui(inventory),
+        "8": lambda: change_stock_ui("Increase Stock", inventory.increase_stock),
+        "9": lambda: change_stock_ui("Decrease Stock", inventory.decrease_stock),
+        "10": lambda: low_stock_ui(inventory),
+        "11": lambda: out_of_stock_ui(inventory),
     }
     while True:
-        print("\n=== Cosmetics Store - Product Management ===")
+        print("\n=== Cosmetics Store ===")
         print("1. Add product")
         print("2. View all products")
         print("3. Search product (ID or name)")
         print("4. View product details")
         print("5. Update product")
         print("6. Delete product")
+        print("7. View current stock")
+        print("8. Increase stock")
+        print("9. Decrease stock")
+        print("10. Low-stock products")
+        print("11. Out-of-stock products")
         print("0. Exit")
         choice = input("Choose: ").strip()
         if choice == "0":
@@ -144,7 +183,7 @@ def main():
         action = actions.get(choice)
         if action:
             try:
-                action(manager)
+                action()
             except OSError as error:
                 print(f"File error: could not read or write product data ({error}).")
         else:
